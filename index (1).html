@@ -1,0 +1,767 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Neon Surge</title>
+<style>
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{position:fixed;inset:0;width:100%;height:100%;overflow:hidden;overscroll-behavior:none;background:#070318;color:#fff;
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#app,canvas{width:100%;height:100%;display:block;position:relative;touch-action:none}
+#hud{position:absolute;top:0;left:0;right:0;pointer-events:none;padding:calc(8px + env(safe-area-inset-top)) 10px 6px;display:none}
+#hud.show{display:block}
+.row{display:flex;justify-content:space-between;align-items:center;gap:4px}
+.stat{text-align:center;min-width:44px}
+.stat small{display:block;font-size:9px;letter-spacing:1px;opacity:.6}
+.stat b{font-size:clamp(14px,4vw,22px);text-shadow:0 0 10px #0ff}
+.icon{pointer-events:auto;width:40px;height:40px;border-radius:12px;border:1px solid #0ff8;background:#0a0528bb;color:#fff}
+#bar{height:5px;margin-top:6px;border-radius:5px;background:#fff2;overflow:hidden}
+#fill{height:100%;width:0;background:linear-gradient(90deg,#0ff,#f0f);transition:width .2s}
+#info{display:flex;justify-content:space-between;margin-top:4px;font-size:13px;font-weight:700}
+#lives{color:#ff4d8d}#combo{color:#ffe14d}
+#dash{position:absolute;right:18px;bottom:calc(22px + env(safe-area-inset-bottom));width:82px;height:82px;border-radius:50%;
+  border:2px solid #0ff;color:#fff;font-weight:800;background:#00c8ff2e;box-shadow:0 0 22px #0ff;display:none;touch-action:none}
+#dash.show{display:block}#dash.cool{opacity:.35;box-shadow:none}
+.screen{position:absolute;inset:0;overflow-y:auto;display:flex;padding:18px;background:#07031899;
+  opacity:0;visibility:hidden;transition:opacity .3s,visibility .3s;touch-action:pan-y}
+.screen.show{opacity:1;visibility:visible}
+.panel{margin:auto;width:100%;max-width:380px;text-align:center;padding:22px 18px;border-radius:24px;border:1px solid #fff3;
+  background:linear-gradient(160deg,#280f5ae0,#0a0523ee);box-shadow:0 0 45px #a03cff73;transform:translateY(20px) scale(.95);transition:transform .4s cubic-bezier(.2,1.5,.4,1)}
+.show .panel{transform:none}
+h1{font-size:clamp(30px,10vw,48px);line-height:1;letter-spacing:3px;margin-bottom:8px;color:#fff;text-shadow:0 0 12px #b56bff,0 0 30px #ff3fa4}
+p{font-size:14px;line-height:1.5;margin:6px 0;opacity:.9}
+.big{font-size:42px;font-weight:900;text-shadow:0 0 18px #0ff}
+.gold{color:#ffd83d;font-weight:800}
+.btn{display:block;width:100%;margin-top:10px;padding:13px;border:0;border-radius:14px;cursor:pointer;font:800 14px system-ui,sans-serif;
+  letter-spacing:1px;color:#fff;background:linear-gradient(90deg,#7b2cff,#ff2d95);box-shadow:0 0 18px #ff2d9588;transition:transform .15s}
+.btn:active{transform:scale(.96)}
+.btn.alt{background:#fff1;border:1px solid #0ff7;box-shadow:none}
+.btn.ad{background:linear-gradient(90deg,#ff9d00,#ff2d55)}
+.btn[hidden]{display:none}
+#skins{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.skin{padding:10px 6px;border-radius:14px;border:1px solid #fff3;background:#fff1;color:#fff;font:700 12px system-ui,sans-serif;cursor:pointer}
+.skin.on{border-color:#0ff;box-shadow:0 0 16px #0ff}
+.skin i{display:block;font-style:normal;font-size:38px;line-height:1.2}
+label{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;font-size:13px;text-align:left}
+input[type=number]{width:90px;padding:7px;border-radius:8px;border:1px solid #0ff7;background:#0a0528;color:#fff}
+input[type=checkbox]{width:22px;height:22px}
+textarea{width:100%;height:100px;margin-top:8px;font:11px monospace;background:#000;color:#0f0;border-radius:8px;-webkit-user-select:text;user-select:text}
+#ad{position:absolute;inset:0;z-index:9;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;padding:24px;text-align:center;background:#000}
+#ad.show{display:flex}
+#ad .box{width:100%;max-width:340px;padding:44px 16px;border:2px dashed #ffd83d;border-radius:16px}
+#ad .btn{max-width:340px}
+#banner{position:absolute;top:28%;left:0;right:0;text-align:center;pointer-events:none;opacity:0;font-size:clamp(26px,9vw,52px);font-weight:900;text-shadow:0 0 20px #f0f,0 0 40px #0ff}
+#banner.go{animation:pop 1.6s ease forwards}
+@keyframes pop{0%{opacity:0;transform:scale(.4)}20%{opacity:1;transform:scale(1.1)}75%{opacity:1}100%{opacity:0;transform:translateY(-30px)}}
+</style>
+</head>
+<body>
+<div id="app">
+  <canvas id="game"></canvas>
+  <div id="hud">
+    <div class="row">
+      <div class="stat"><small>SCORE</small><b id="score">0</b></div>
+      <div class="stat"><small>BEST</small><b id="best">0</b></div>
+      <div class="stat"><small>LEVEL</small><b id="level">1</b></div>
+      <div class="stat"><small>TIME</small><b id="time">0:00</b></div>
+      <div class="stat"><small>COINS</small><b id="coins" class="gold">0</b></div>
+      <button class="icon" data-action="pause" aria-label="Pause">❚❚</button>
+    </div>
+    <div id="bar"><div id="fill"></div></div>
+    <div id="info"><span id="lives"></span><span id="combo"></span></div>
+  </div>
+  <button id="dash">DASH</button>
+  <div id="banner"></div>
+
+  <div class="screen show" id="menu"><div class="panel">
+    <h1 id="title">NEON<br>SURGE</h1>
+    <p class="gold">🪙 <span class="wallet">0</span></p>
+    <p>Cyan cores से level बढ़ाओ, gold coins जमा करो।<br>दुश्मन से बचो, या DASH करके तोड़ दो!</p>
+    <p>Touch/Mouse: drag · Keyboard: WASD, Space, P</p>
+    <p>S Shield · M Magnet · T Slow · N Nova</p>
+    <p>Best: <b id="menuBest">0</b></p>
+    <button class="btn" data-action="start">▶ PLAY</button>
+    <button class="btn alt" data-action="shop">🎨 SKINS</button>
+    <button class="btn alt" data-action="mute">🔊 SOUND</button>
+    <button class="btn alt" data-action="full">⛶ FULLSCREEN</button>
+  </div></div>
+
+  <div class="screen" id="shop"><div class="panel">
+    <h1>SKINS</h1>
+    <p class="gold">🪙 <span class="wallet">0</span></p>
+    <div id="skins"></div>
+    <button class="btn alt" data-action="menu">⌂ BACK</button>
+  </div></div>
+
+  <div class="screen" id="pause"><div class="panel">
+    <h1>PAUSED</h1>
+    <button class="btn" data-action="resume">▶ RESUME</button>
+    <button class="btn alt" data-action="start">↻ RESTART</button>
+    <button class="btn alt" data-action="mute">🔊 SOUND</button>
+    <button class="btn alt" data-action="menu">⌂ MAIN MENU</button>
+  </div></div>
+
+  <div class="screen" id="over"><div class="panel">
+    <h1>GAME<br>OVER</h1>
+    <div class="big" id="final">0</div>
+    <p id="summary"></p>
+    <p class="gold">इस run के coins: <span id="earned">0</span></p>
+    <button class="btn ad" id="reviveBtn" data-action="revive">🎬 AD देखो → REVIVE</button>
+    <button class="btn ad" id="doubleBtn" data-action="double">🎬 AD देखो → 2x COINS</button>
+    <button class="btn" data-action="start">↻ PLAY AGAIN</button>
+    <button class="btn alt" data-action="menu">⌂ MAIN MENU</button>
+  </div></div>
+
+  <div class="screen" id="admin"><div class="panel">
+    <h1>ADMIN</h1>
+    <div id="fields"></div>
+    <button class="btn" data-action="saveAdmin">💾 SAVE</button>
+    <button class="btn alt" data-action="gift">+1000 TEST COINS</button>
+    <button class="btn alt" data-action="export">SETTINGS EXPORT</button>
+    <textarea id="out" readonly></textarea>
+    <button class="btn alt" data-action="wipe">⚠ RESET ALL DATA</button>
+    <button class="btn alt" data-action="menu">⌂ BACK</button>
+  </div></div>
+
+  <div id="ad">
+    <div class="box"><h1>TEST AD</h1><p>यह नकली ad है, इससे कमाई नहीं होती।</p></div>
+    <p id="adText"></p>
+    <button class="btn" id="adDone">CONTINUE</button>
+    <button class="btn alt" id="adSkip">SKIP (reward नहीं मिलेगा)</button>
+  </div>
+</div>
+
+<script>
+"use strict";
+/* ================= 1. CONFIG: सबके लिए बदलाव यहीं करो ================= */
+const CONFIG = {
+  adminEnabled: true,   // PUBLISH करने से पहले false कर दो
+  adminPin: "1234",
+  testAds: true,        // false = कोई interstitial नहीं, rewarded बटन छिप जाते हैं
+  adEvery: 3,           // हर कितने level पूरे होने पर ad
+  coinValue: 1,
+  coinInterval: 2.2,    // सेकंड
+  startLives: 3,
+  enemySpeed: 1,
+  revivesPerRun: 1,
+  skinPrices: { neo:0, arrow:50, block:100, star:200, hexa:350, gem:500 }
+};
+const SKINS = {
+  neo:  { name:"Neo",     icon:"●", sides:0, color:"#00f6ff" },
+  arrow:{ name:"Arrow",   icon:"▲", sides:3, color:"#7dff6b" },
+  block:{ name:"Block",   icon:"■", sides:4, color:"#ff3fa4" },
+  star: { name:"Star",    icon:"★", sides:5, color:"#ffe14d", star:true },
+  hexa: { name:"Hexa",    icon:"⬢", sides:6, color:"#b56bff" },
+  gem:  { name:"Diamond", icon:"◆", sides:4, color:"#ffffff", thin:true }
+};
+// अपनी sound files के path यहाँ डालो; खाली = built-in sound
+const CUSTOM_SOUNDS = { core:"", coin:"", dash:"", kill:"", hit:"", power:"", level:"", over:"" };
+
+const TAU = Math.PI * 2;
+const $ = id => document.getElementById(id);
+const rand = (a,b) => a + Math.random() * (b - a);
+const clamp = (v,a,b) => Math.max(a, Math.min(b, v));
+
+/* ================= 2. SAVE DATA ================= */
+// Publish platform पर सिर्फ़ इस object को उनके save SDK से बदलना होगा
+const Store = {
+  key: "neonSurgeV2",
+  data: { coins:0, best:0, owned:["neo"], skin:"neo", muted:false, settings:{} },
+  load() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(this.key));
+      if (saved) Object.assign(this.data, saved);
+      else this.data.best = Number(localStorage.getItem("neonSurgeBest")) || 0;
+    } catch (e) {}
+    if (CONFIG.adminEnabled) Object.assign(CONFIG, this.data.settings);
+  },
+  save() { try { localStorage.setItem(this.key, JSON.stringify(this.data)); } catch (e) {} }
+};
+Store.load();
+
+/* ================= 3. ADS (असली ad SDK यहीं जुड़ेगा) ================= */
+const Ads = {
+  busy: false,
+  /** done(true) = ad पूरा देखा गया */
+  show(rewarded, done) {
+    if (this.busy) return;
+    this.busy = true;
+    let left = rewarded ? 5 : 3;
+    const ok = $("adDone"), skip = $("adSkip");
+    const text = () => $("adText").textContent = left > 0 ? "रुको " + left + "s" : "Ad पूरा हुआ ✔";
+    const finish = result => {
+      clearInterval(timer);
+      this.busy = false;
+      $("ad").classList.remove("show");
+      done(result);
+    };
+    ok.disabled = true; ok.style.opacity = .3;
+    skip.style.display = rewarded ? "block" : "none";
+    ok.onclick = () => finish(true);
+    skip.onclick = () => finish(false);
+    text();
+    $("ad").classList.add("show");
+    const timer = setInterval(() => {
+      if (document.hidden || left <= 0) return;
+      left--; text();
+      if (left <= 0) { ok.disabled = false; ok.style.opacity = 1; skip.style.display = "none"; }
+    }, 1000);
+  }
+};
+
+/* ================= 4. AUDIO ================= */
+class Sound {
+  constructor() {
+    this.ctx = null;
+    this.synth = { core:[660,1320,.09,"sine",.18], coin:[988,1976,.12,"square",.07], dash:[900,160,.18,"sawtooth",.1],
+      kill:[240,40,.25,"square",.12], hit:[150,30,.45,"sawtooth",.25], power:[330,1500,.35,"triangle",.22],
+      level:[440,1760,.6,"triangle",.22], over:[420,50,1,"sawtooth",.18] };
+    this.files = {};
+    for (const n in CUSTOM_SOUNDS) if (CUSTOM_SOUNDS[n]) this.files[n] = new Audio(CUSTOM_SOUNDS[n]);
+  }
+  unlock() {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    if (!this.ctx) this.ctx = new AC();
+    if (this.ctx.state !== "running") this.ctx.resume().catch(() => {});
+  }
+  play(name) {
+    if (Store.data.muted) return;
+    const f = this.files[name];
+    if (f) { f.currentTime = 0; const p = f.play(); if (p) p.catch(() => {}); return; }
+    if (!this.ctx || this.ctx.state !== "running") return;
+    const [from,to,dur,type,vol] = this.synth[name], now = this.ctx.currentTime;
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = type;
+    o.frequency.setValueAtTime(from, now);
+    o.frequency.exponentialRampToValueAtTime(to, now + dur);
+    g.gain.setValueAtTime(vol, now);
+    g.gain.exponentialRampToValueAtTime(.001, now + dur);
+    o.connect(g); g.connect(this.ctx.destination);
+    o.onended = () => { o.disconnect(); g.disconnect(); };
+    o.start(now); o.stop(now + dur);
+  }
+}
+
+/* ================= 5. POOL & GLOW ================= */
+class Pool {
+  constructor(n) { this.items = Array.from({ length:n }, () => ({ active:false })); }
+  spawn(props) { for (const i of this.items) if (!i.active) return Object.assign(i, props, { active:true }); return null; }
+  count() { let n = 0; for (const i of this.items) if (i.active) n++; return n; }
+  clear() { for (const i of this.items) i.active = false; }
+}
+const glows = new Map();
+function glow(color) {
+  let c = glows.get(color);
+  if (c) return c;
+  c = document.createElement("canvas"); c.width = c.height = 128;
+  const g = c.getContext("2d"), grad = g.createRadialGradient(64,64,0,64,64,64);
+  grad.addColorStop(0, color); grad.addColorStop(.2, color); grad.addColorStop(1, "transparent");
+  g.globalAlpha = .65; g.fillStyle = grad; g.fillRect(0,0,128,128);
+  glows.set(color, c);
+  return c;
+}
+const COLORS = { drifter:"#ff3fa4", hunter:"#ff8a1f", charger:"#b56bff" };
+const POWERS = { S:{color:"#4da6ff",name:"SHIELD"}, M:{color:"#ffe14d",name:"MAGNET"}, T:{color:"#7dff6b",name:"SLOW"}, N:{color:"#ff5cff",name:"NOVA"} };
+
+/* ================= 6. GAME ================= */
+class Game {
+  constructor() {
+    this.canvas = $("game");
+    this.ctx = this.canvas.getContext("2d", { alpha:false });
+    this.sound = new Sound();
+    this.enemies = new Pool(24); this.cores = new Pool(8); this.gold = new Pool(20);
+    this.powers = new Pool(3); this.particles = new Pool(350); this.texts = new Pool(24);
+    this.stars = Array.from({ length:80 }, () => ({ x:Math.random(), y:Math.random(), z:rand(.2,1) }));
+    this.keys = new Set();
+    this.drag = { id:null, x:0, y:0, dx:0, dy:0 };
+    this.player = { x:0, y:0, px:0, py:0 };
+    this.state = "menu"; this.clock = 0; this.titleTaps = 0;
+    this.W = this.H = 0;
+    this.resize(); this.reset(); this.bind(); this.refresh();
+    this.last = performance.now();
+    this.loop = this.loop.bind(this);
+    requestAnimationFrame(this.loop);
+  }
+
+  resize() {
+    const ow = this.W, oh = this.H, r = this.canvas.getBoundingClientRect();
+    this.W = Math.max(1, r.width); this.H = Math.max(1, r.height);
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.75);
+    this.canvas.width = Math.round(this.W * dpr); this.canvas.height = Math.round(this.H * dpr);
+    this.ctx.setTransform(dpr,0,0,dpr,0,0);
+    this.U = clamp(Math.min(this.W, this.H) / 600, .75, 1.4);
+    this.top = Math.min(96, this.H * .25);
+    this.bgHue = null;
+    if (ow) for (const list of [[this.player], this.enemies.items, this.cores.items, this.gold.items, this.powers.items])
+      for (const o of list) { o.x *= this.W / ow; o.y *= this.H / oh; o.px = o.x; o.py = o.y; }
+  }
+
+  reset() {
+    for (const p of [this.enemies,this.cores,this.gold,this.powers,this.particles,this.texts]) p.clear();
+    const x = this.W / 2, y = this.H * .65;
+    Object.assign(this.player, { x, y, px:x, py:y });
+    Object.assign(this, { score:0, level:1, lives:CONFIG.startLives, time:0, combo:0, comboTime:0, collected:0, need:8,
+      spawnTimer:.8, coinTimer:1, powerTimer:7, invuln:1.5, dashTime:0, dashCool:0, dirX:0, dirY:-1,
+      shield:false, magnet:0, slow:0, shake:0, flash:0, runCoins:0, banked:0, doubled:0, revives:0 });
+  }
+
+  /* ---------- Coins & screens ---------- */
+  bank() {
+    Store.data.coins += this.runCoins - this.banked;
+    this.banked = this.runCoins;
+    Store.data.best = Math.max(Store.data.best, this.score);
+    Store.save();
+  }
+  refresh() {
+    for (const el of document.querySelectorAll(".wallet")) el.textContent = Store.data.coins;
+    $("menuBest").textContent = Store.data.best;
+    for (const b of document.querySelectorAll('[data-action="mute"]')) b.textContent = Store.data.muted ? "🔇 SOUND: OFF" : "🔊 SOUND: ON";
+  }
+  show(id) {
+    for (const s of document.querySelectorAll(".screen")) s.classList.toggle("show", s.id === id);
+    $("hud").classList.toggle("show", ["playing","paused","over","ad"].includes(this.state));
+    $("dash").classList.toggle("show", this.state === "playing");
+    this.keys.clear(); this.drag.id = null; this.drag.dx = this.drag.dy = 0;
+    if (document.activeElement) document.activeElement.blur();
+  }
+  start() { this.bank(); this.reset(); this.state = "playing"; this.show(null); this.hud(); this.banner("LEVEL 1"); }
+  pause() { if (this.state === "playing") { this.state = "paused"; this.bank(); this.show("pause"); } }
+  resume() { if (this.state === "paused") { this.state = "playing"; this.show(null); } }
+  menu() { this.bank(); this.reset(); this.state = "menu"; this.refresh(); this.show("menu"); }
+  gameOver() {
+    this.state = "over"; this.bank(); this.sound.play("over");
+    $("final").textContent = this.score;
+    $("summary").textContent = "Level " + this.level + " · Best " + Store.data.best;
+    this.overButtons();
+    this.show("over");
+  }
+  overButtons() {
+    $("earned").textContent = this.runCoins + this.doubled;
+    $("reviveBtn").hidden = !CONFIG.testAds || this.revives >= CONFIG.revivesPerRun;
+    $("doubleBtn").hidden = !CONFIG.testAds || this.runCoins <= this.doubled;
+  }
+  revive() {
+    if (this.state !== "over" || this.revives >= CONFIG.revivesPerRun) return;
+    Ads.show(true, ok => {
+      if (!ok) return;
+      this.revives++; this.lives = 1; this.invuln = 3; this.combo = 0;
+      this.enemies.clear(); this.state = "playing"; this.show(null); this.banner("REVIVED!");
+    });
+  }
+  double() {
+    if (this.state !== "over" || this.runCoins <= this.doubled) return;
+    Ads.show(true, ok => {
+      if (!ok) return;
+      Store.data.coins += this.runCoins - this.doubled;
+      this.doubled = this.runCoins;
+      Store.save(); this.overButtons(); this.sound.play("coin");
+    });
+  }
+
+  /* ---------- Skins ---------- */
+  shop() { this.state = "menu"; this.renderShop(); this.show("shop"); }
+  renderShop() {
+    const d = Store.data;
+    $("skins").innerHTML = Object.entries(SKINS).map(([id,s]) =>
+      `<button class="skin ${d.skin === id ? "on" : ""}" data-action="skin" data-arg="${id}">
+       <i style="color:${s.color};text-shadow:0 0 14px ${s.color}">${s.icon}</i>${s.name}<br>
+       ${d.skin === id ? "✔ SELECTED" : d.owned.includes(id) ? "USE" : "🪙 " + CONFIG.skinPrices[id]}</button>`).join("");
+    this.refresh();
+  }
+  skin(id) {
+    const d = Store.data;
+    if (!d.owned.includes(id)) {
+      if (d.coins < CONFIG.skinPrices[id]) { this.banner("COINS कम हैं"); return; }
+      d.coins -= CONFIG.skinPrices[id]; d.owned.push(id); this.sound.play("power");
+    }
+    d.skin = id; Store.save(); this.renderShop();
+  }
+
+  /* ---------- Admin ---------- */
+  openAdmin() {
+    if (!CONFIG.adminEnabled || prompt("Admin PIN") !== CONFIG.adminPin) return;
+    const nums = { coinValue:"Coin की कीमत", coinInterval:"Coin कितने सेकंड में", startLives:"Lives",
+      enemySpeed:"दुश्मन speed (1 = normal)", adEvery:"Ad हर कितने level", revivesPerRun:"Revive प्रति game" };
+    $("fields").innerHTML =
+      Object.entries(nums).map(([k,n]) => `<label>${n}<input type="number" step="0.1" min="0" data-key="${k}" value="${CONFIG[k]}"></label>`).join("") +
+      Object.entries(SKINS).map(([k,s]) => `<label>${s.name} price<input type="number" min="0" data-price="${k}" value="${CONFIG.skinPrices[k]}"></label>`).join("") +
+      `<label>Test ads चालू<input type="checkbox" id="adsOn" ${CONFIG.testAds ? "checked" : ""}></label>`;
+    this.show("admin");
+  }
+  saveAdmin() {
+    const mins = { coinValue:1, coinInterval:.3, startLives:1, enemySpeed:.3, adEvery:1, revivesPerRun:0 };
+    const whole = ["coinValue","startLives","adEvery","revivesPerRun"];
+    for (const i of $("fields").querySelectorAll("[data-key]")) {
+      const k = i.dataset.key, v = Math.max(mins[k], Number(i.value) || 0);
+      CONFIG[k] = whole.includes(k) ? Math.round(v) : v;
+      i.value = CONFIG[k];
+    }
+    for (const i of $("fields").querySelectorAll("[data-price]")) CONFIG.skinPrices[i.dataset.price] = Math.max(0, Math.round(Number(i.value) || 0));
+    CONFIG.testAds = $("adsOn").checked;
+    Store.data.settings = this.settings(); Store.save();
+    this.banner("SAVED ✔");
+  }
+  settings() {
+    const { testAds, adEvery, coinValue, coinInterval, startLives, enemySpeed, revivesPerRun, skinPrices } = CONFIG;
+    return { testAds, adEvery, coinValue, coinInterval, startLives, enemySpeed, revivesPerRun, skinPrices };
+  }
+
+  /* ---------- Input ---------- */
+  bind() {
+    window.addEventListener("resize", () => this.resize());
+    for (const ev of ["pointerdown","touchend","keydown"]) window.addEventListener(ev, () => this.sound.unlock(), { passive:true });
+    $("app").addEventListener("click", e => {
+      const b = e.target.closest("[data-action]");
+      if (!b || Ads.busy) return;
+      const act = {
+        start:() => this.start(), pause:() => this.pause(), resume:() => this.resume(), menu:() => this.menu(),
+        shop:() => this.shop(), skin:() => this.skin(b.dataset.arg), revive:() => this.revive(), double:() => this.double(),
+        mute:() => { Store.data.muted = !Store.data.muted; Store.save(); this.refresh(); },
+        full:() => this.fullscreen(), saveAdmin:() => this.saveAdmin(),
+        gift:() => { Store.data.coins += 1000; Store.save(); this.banner("+1000"); },
+        export:() => $("out").value = JSON.stringify(this.settings(), null, 2),
+        wipe:() => { if (confirm("सारा data मिटाना है?")) { try { localStorage.removeItem(Store.key); localStorage.removeItem("neonSurgeBest"); } catch (err) {} location.reload(); } }
+      };
+      act[b.dataset.action]();
+    });
+    // Title पर 5 बार tap = admin
+    $("title").addEventListener("click", () => {
+      clearTimeout(this.tapTimer);
+      this.tapTimer = setTimeout(() => this.titleTaps = 0, 1200);
+      if (++this.titleTaps >= 5) { this.titleTaps = 0; this.openAdmin(); }
+    });
+    const d = this.drag, c = this.canvas;
+    c.addEventListener("pointerdown", e => {
+      e.preventDefault();
+      if (this.state !== "playing") return;
+      if (d.id !== null) return this.dash();
+      d.id = e.pointerId; d.x = e.clientX; d.y = e.clientY;
+      try { c.setPointerCapture(e.pointerId); } catch (err) {}
+    });
+    c.addEventListener("pointermove", e => {
+      if (e.pointerId !== d.id) return;
+      const g = e.pointerType === "mouse" ? 1 : 1.35;
+      d.dx += (e.clientX - d.x) * g; d.dy += (e.clientY - d.y) * g; d.x = e.clientX; d.y = e.clientY;
+    });
+    const up = e => { if (e.pointerId === d.id) d.id = null; };
+    c.addEventListener("pointerup", up); c.addEventListener("pointercancel", up);
+    $("dash").addEventListener("pointerdown", e => { e.preventDefault(); this.dash(); });
+    window.addEventListener("keydown", e => {
+      if (Ads.busy || e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA") return;
+      if (e.code.startsWith("Arrow") || e.code === "Space") e.preventDefault();
+      this.keys.add(e.code);
+      if (e.repeat) return;
+      if (e.code === "Space") this.dash();
+      else if (e.code === "KeyP" || e.code === "Escape") this.state === "paused" ? this.resume() : this.pause();
+      else if (e.code === "KeyF") this.fullscreen();
+    });
+    window.addEventListener("keyup", e => this.keys.delete(e.code));
+    document.addEventListener("touchmove", e => { if (!e.target.closest(".screen")) e.preventDefault(); }, { passive:false });
+    document.addEventListener("contextmenu", e => e.preventDefault());
+    window.addEventListener("blur", () => this.pause());
+    document.addEventListener("visibilitychange", () => { if (document.hidden) this.pause(); });
+    window.addEventListener("pagehide", () => this.bank());
+  }
+  fullscreen() {
+    const el = document.documentElement, on = document.fullscreenElement || document.webkitFullscreenElement;
+    const fn = on ? (document.exitFullscreen || document.webkitExitFullscreen) : (el.requestFullscreen || el.webkitRequestFullscreen);
+    if (!fn) return this.banner("Fullscreen नहीं है");
+    const p = fn.call(on ? document : el);
+    if (p) p.catch(() => {});
+  }
+  banner(msg) { const b = $("banner"); b.textContent = msg; b.classList.remove("go"); void b.offsetWidth; b.classList.add("go"); }
+
+  /* ---------- Gameplay ---------- */
+  spot(min) {
+    let x, y, n = 0;
+    do { x = rand(30, this.W - 30); y = rand(this.top + 30, this.H - 30); }
+    while (Math.hypot(x - this.player.x, y - this.player.y) < min && ++n < 30);
+    return { x, y };
+  }
+  item(pool, r, life, extra, at) {
+    const p = at || this.spot(90 * this.U);
+    return pool.spawn(Object.assign({ x:p.x, y:p.y, px:p.x, py:p.y, r:r * this.U, life, age:0 }, extra));
+  }
+  spawnEnemy() {
+    const roll = Math.random(), L = this.level;
+    const type = L >= 4 && roll < .2 ? "charger" : L >= 2 && roll < .45 ? "hunter" : "drifter";
+    const p = this.spot(220 * this.U), a = rand(0,TAU), speed = (85 + Math.min(L,15) * 11) * this.U * CONFIG.enemySpeed;
+    this.enemies.spawn({ type, x:p.x, y:p.y, px:p.x, py:p.y, r:(type === "charger" ? 17 : 14) * this.U,
+      vx:Math.cos(a) * speed, vy:Math.sin(a) * speed, speed, warn:1, age:0, timer:rand(1.2,2), mode:0, ax:0, ay:0 });
+  }
+  burst(x,y,color,n) {
+    for (let i = 0; i < n; i++) {
+      const a = rand(0,TAU), s = rand(40,300) * this.U, life = rand(.3,.7);
+      this.particles.spawn({ x, y, vx:Math.cos(a) * s, vy:Math.sin(a) * s, life, max:life, color, r:rand(2,5) * this.U });
+    }
+  }
+  float(x,y,text,color) { this.texts.spawn({ x, y, text, color, life:.9 }); }
+  points(base,x,y,color) {
+    this.combo++; this.comboTime = 3;
+    const m = Math.min(8, 1 + Math.floor(this.combo / 4));
+    this.score += base * m;
+    this.float(x, y, "+" + base * m + (m > 1 ? " x" + m : ""), color);
+  }
+  kill(e) {
+    e.active = false;
+    this.burst(e.x, e.y, COLORS[e.type], 22);
+    this.points(25, e.x, e.y, COLORS[e.type]);
+    this.item(this.gold, 10, 8, {}, e);   // दुश्मन coin गिराता है
+    this.shake = Math.min(1, this.shake + .3);
+    this.sound.play("kill");
+  }
+  dash() {
+    if (this.state !== "playing" || this.dashCool > 0) return;
+    this.dashTime = .18; this.dashCool = 1.4; this.invuln = Math.max(this.invuln, .32);
+    this.sound.play("dash");
+  }
+  power(p) {
+    p.active = false;
+    const info = POWERS[p.kind];
+    this.sound.play("power"); this.float(p.x, p.y, info.name, info.color); this.burst(p.x, p.y, info.color, 25);
+    if (p.kind === "S") this.shield = true;
+    else if (p.kind === "M") this.magnet = 8;
+    else if (p.kind === "T") this.slow = 6;
+    else { this.flash = .6; for (const e of this.enemies.items) if (e.active) this.kill(e); this.shake = 1; }
+  }
+  hit(e) {
+    e.active = false;
+    this.burst(e.x, e.y, COLORS[e.type], 28);
+    this.shake = 1; this.invuln = 2; this.sound.play("hit");
+    if (this.shield) { this.shield = false; return; }
+    this.lives--; this.combo = 0; this.flash = .4;
+    if (this.lives <= 0) this.gameOver();
+  }
+  levelUp() {
+    const done = this.level;
+    this.level++; this.collected = 0; this.need = 8 + Math.min(this.level, 12);
+    this.score += 100 * this.level; this.invuln = Math.max(this.invuln, 1.5);
+    this.sound.play("level");
+    const next = () => this.banner("LEVEL " + this.level);
+    if (CONFIG.testAds && done % CONFIG.adEvery === 0) {
+      this.state = "ad"; this.bank(); this.show(null);
+      Ads.show(false, () => {
+        this.state = "playing"; this.invuln = 2; this.show(null); next();
+        if (document.hidden) this.pause();
+      });
+    } else next();
+  }
+
+  /** दो चलती चीज़ें इस frame में टकराईं? (तेज़ dash भी miss नहीं होता) */
+  touch(a,b,r) {
+    const x = a.px - b.px, y = a.py - b.py, dx = a.x - b.x - x, dy = a.y - b.y - y, l = dx*dx + dy*dy;
+    const t = l ? clamp(-(x*dx + y*dy) / l, 0, 1) : 0;
+    return (x + dx*t) ** 2 + (y + dy*t) ** 2 <= r * r;
+  }
+
+  update(dt) {
+    const P = this.player, U = this.U, d = this.drag, k = this.keys, pr = 13 * U;
+    this.time += dt;
+    for (const t of ["invuln","dashTime","dashCool","magnet","slow"]) this[t] = Math.max(0, this[t] - dt);
+    if (this.combo && (this.comboTime -= dt) <= 0) this.combo = 0;
+
+    P.px = P.x; P.py = P.y;
+    let ix = (k.has("ArrowRight") || k.has("KeyD")) - (k.has("ArrowLeft") || k.has("KeyA"));
+    let iy = (k.has("ArrowDown") || k.has("KeyS")) - (k.has("ArrowUp") || k.has("KeyW"));
+    const len = Math.hypot(ix,iy) || 1; ix /= len; iy /= len;
+    P.x += ix * 430 * U * dt + d.dx; P.y += iy * 430 * U * dt + d.dy;
+    const m = Math.hypot(d.dx, d.dy);
+    if (ix || iy) { this.dirX = ix; this.dirY = iy; }
+    else if (m > 1.5) { this.dirX = d.dx / m; this.dirY = d.dy / m; }
+    d.dx = d.dy = 0;
+    if (this.dashTime > 0) {
+      P.x += this.dirX * 1100 * U * dt; P.y += this.dirY * 1100 * U * dt;
+      this.burst(P.x, P.y, SKINS[Store.data.skin].color, 2);
+    }
+    P.x = clamp(P.x, pr, this.W - pr); P.y = clamp(P.y, this.top + pr, this.H - pr);
+
+    if ((this.spawnTimer -= dt) <= 0 && this.enemies.count() < Math.min(2 + this.level, 18)) {
+      this.spawnEnemy(); this.spawnTimer = Math.max(.4, 1.8 - this.level * .13);
+    }
+    while (this.cores.count() < 4) this.item(this.cores, 9, rand(8,12));
+    if ((this.coinTimer -= dt) <= 0) { this.item(this.gold, 10, 9); this.coinTimer = CONFIG.coinInterval; }
+    if ((this.powerTimer -= dt) <= 0) {
+      const kinds = Object.keys(POWERS);
+      this.item(this.powers, 16, 8, { kind:kinds[Math.floor(Math.random() * kinds.length)] });
+      this.powerTimer = rand(9,14);
+    }
+
+    // Cores और coins, दोनों magnet से खिंचते हैं
+    for (const pool of [this.cores, this.gold]) for (const o of pool.items) {
+      if (!o.active) continue;
+      o.px = o.x; o.py = o.y; o.age += dt;
+      if ((o.life -= dt) <= 0) { o.active = false; continue; }
+      if (this.magnet > 0) {
+        const dx = P.x - o.x, dy = P.y - o.y, dist = Math.hypot(dx,dy) || 1;
+        if (dist < 260 * U) { const s = Math.min(dist, 420 * U * dt); o.x += dx / dist * s; o.y += dy / dist * s; }
+      }
+      if (!this.touch(P, o, pr + o.r + 4)) continue;
+      o.active = false;
+      if (pool === this.gold) {
+        this.runCoins += CONFIG.coinValue;
+        this.float(o.x, o.y, "+" + CONFIG.coinValue + " 🪙", "#ffd83d");
+        this.burst(o.x, o.y, "#ffd83d", 10); this.sound.play("coin");
+      } else {
+        this.collected++; this.points(10, o.x, o.y, "#2dffd5");
+        this.burst(o.x, o.y, "#2dffd5", 10); this.sound.play("core");
+        if (this.collected >= this.need) { this.levelUp(); if (this.state !== "playing") return; }
+      }
+    }
+    for (const p of this.powers.items) {
+      if (!p.active) continue;
+      p.age += dt;
+      if ((p.life -= dt) <= 0) p.active = false;
+      else if (this.touch(P, p, pr + p.r)) this.power(p);
+    }
+    const edt = dt * (this.slow > 0 ? .4 : 1);
+    for (const e of this.enemies.items) {
+      if (!e.active) continue;
+      e.px = e.x; e.py = e.y; e.age += edt;
+      if (e.warn > 0) { e.warn -= edt; continue; }
+      const dx = P.x - e.x, dy = P.y - e.y, dist = Math.hypot(dx,dy) || 1;
+      if (e.type === "hunter") {
+        const t = 1 - Math.exp(-1.4 * edt);
+        e.vx += (dx / dist * e.speed * .9 - e.vx) * t; e.vy += (dy / dist * e.speed * .9 - e.vy) * t;
+      } else if (e.type === "charger" && (e.timer -= edt) <= 0) {
+        if (e.mode === 0) { e.mode = 1; e.timer = .7; e.vx = e.vy = 0; e.ax = dx / dist; e.ay = dy / dist; }
+        else if (e.mode === 1) { e.mode = 2; e.timer = .7; e.vx = e.ax * e.speed * 3; e.vy = e.ay * e.speed * 3; }
+        else { e.mode = 0; e.timer = rand(1.2,2.2); e.vx *= .3; e.vy *= .3; }
+      }
+      e.x += e.vx * edt; e.y += e.vy * edt;
+      if (e.x < e.r || e.x > this.W - e.r) { e.vx *= -1; e.x = clamp(e.x, e.r, this.W - e.r); }
+      if (e.y < this.top + e.r || e.y > this.H - e.r) { e.vy *= -1; e.y = clamp(e.y, this.top + e.r, this.H - e.r); }
+      if (this.touch(P, e, (pr + e.r) * .85)) {
+        if (this.dashTime > 0) this.kill(e);
+        else if (this.invuln <= 0) this.hit(e);
+        if (this.state !== "playing") return;
+      }
+    }
+  }
+
+  effects(dt) {
+    this.clock += dt;
+    this.shake = Math.max(0, this.shake - dt * 2.2);
+    this.flash = Math.max(0, this.flash - dt * 1.6);
+    for (const p of this.particles.items) if (p.active) {
+      p.x += p.vx * dt; p.y += p.vy * dt; p.vx *= .94; p.vy *= .94;
+      if ((p.life -= dt) <= 0) p.active = false;
+    }
+    for (const t of this.texts.items) if (t.active) { t.y -= 45 * dt; if ((t.life -= dt) <= 0) t.active = false; }
+    for (const s of this.stars) { s.y += s.z * dt * .05; if (s.y > 1) { s.y = 0; s.x = Math.random(); } }
+  }
+
+  hud() {
+    const set = (id,v) => { const el = $(id); if (el.textContent !== String(v)) el.textContent = v; };
+    const s = Math.floor(this.time);
+    set("score", this.score); set("best", Math.max(this.score, Store.data.best)); set("level", this.level);
+    set("time", Math.floor(s / 60) + ":" + String(s % 60).padStart(2,"0"));
+    set("coins", this.runCoins);
+    set("lives", "♥".repeat(Math.max(0,this.lives)) + (this.shield ? " 🛡" : "") + (this.magnet ? " M" + Math.ceil(this.magnet) : "") + (this.slow ? " T" + Math.ceil(this.slow) : ""));
+    set("combo", this.combo > 1 ? "COMBO " + this.combo : "");
+    const w = this.collected / this.need * 100 + "%";
+    if ($("fill").style.width !== w) $("fill").style.width = w;
+    $("dash").classList.toggle("cool", this.dashCool > 0);
+  }
+
+  /* ---------- Drawing ---------- */
+  glow(color,x,y,s) { this.ctx.drawImage(glow(color), x - s/2, y - s/2, s, s); }
+  circle(x,y,r,color) { const c = this.ctx; c.fillStyle = color; c.beginPath(); c.arc(x,y,r,0,TAU); c.fill(); }
+  shape(x,y,r,sides,rot,color,star,thin) {
+    const c = this.ctx, n = star ? sides * 2 : sides;
+    c.save(); c.translate(x,y); c.rotate(rot); if (thin) c.scale(1,.65);
+    c.beginPath();
+    for (let i = 0; i < n; i++) {
+      const a = i / n * TAU, rr = star && i % 2 ? r * .48 : r;
+      c.lineTo(Math.cos(a) * rr, Math.sin(a) * rr);
+    }
+    c.closePath(); c.fillStyle = "rgba(15,0,35,.85)"; c.fill();
+    c.strokeStyle = color; c.lineWidth = 3 * this.U; c.stroke(); c.restore();
+  }
+  draw() {
+    const c = this.ctx, U = this.U, P = this.player, W = this.W, H = this.H;
+    c.save();
+    if (this.shake && this.state === "playing") { const m = this.shake * this.shake * 14; c.translate(rand(-m,m), rand(-m,m)); }
+
+    // हर level पर background का रंग बदलता है
+    const hue = (255 + (this.level - 1) * 47) % 360;
+    if (hue !== this.bgHue) {
+      this.bgHue = hue;
+      this.bg = c.createLinearGradient(0,0,0,H);
+      this.bg.addColorStop(0, `hsl(${hue},70%,5%)`);
+      this.bg.addColorStop(1, `hsl(${(hue+70)%360},80%,16%)`);
+    }
+    c.fillStyle = this.bg; c.fillRect(-20,-20,W+40,H+40);
+    c.fillStyle = "#fff";
+    for (const s of this.stars) { c.globalAlpha = s.z * .7; c.fillRect(s.x * W, s.y * H, s.z * 2.2, s.z * 2.2); }
+    const horizon = H * .62;
+    c.globalAlpha = .22; c.strokeStyle = `hsl(${(hue+80)%360},100%,65%)`; c.lineWidth = 1; c.beginPath();
+    for (let i = 0; i < 10; i++) { const p = (i + (this.clock * .4) % 1) / 10, y = horizon + p * p * (H - horizon); c.moveTo(0,y); c.lineTo(W,y); }
+    for (let i = -8; i <= 8; i++) { c.moveTo(W/2 + i * W * .03, horizon); c.lineTo(W/2 + i * W * .2, H); }
+    c.stroke(); c.globalAlpha = 1;
+    c.textAlign = "center"; c.textBaseline = "middle";
+
+    for (const o of this.cores.items) if (o.active) { this.glow("#2dffd5", o.x, o.y, o.r * 5); this.circle(o.x, o.y, o.r * .7, "#eafffb"); }
+
+    // घूमते हुए gold coins
+    for (const o of this.gold.items) {
+      if (!o.active || (o.life < 2 && Math.sin(o.life * 18) < 0)) continue;
+      const w = Math.max(.15, Math.abs(Math.cos(this.clock * 4 + o.x)));
+      this.glow("#ffb300", o.x, o.y, o.r * 4);
+      c.save(); c.translate(o.x, o.y); c.scale(w,1);
+      this.circle(0,0,o.r,"#ffd83d"); this.circle(0,0,o.r * .65,"#ffb300");
+      c.fillStyle = "#fff3b0"; c.font = `900 ${11*U}px system-ui`; c.fillText("₹",0,1);
+      c.restore();
+    }
+    for (const o of this.powers.items) if (o.active) {
+      const color = POWERS[o.kind].color;
+      this.glow(color, o.x, o.y, o.r * 4.5); this.shape(o.x, o.y, o.r, 6, this.clock * 1.5, color);
+      c.fillStyle = "#fff"; c.font = `900 ${16*U}px system-ui`; c.fillText(o.kind, o.x, o.y + 1);
+    }
+    for (const e of this.enemies.items) if (e.active) {
+      const color = COLORS[e.type];
+      if (e.warn > 0) {
+        c.strokeStyle = color; c.lineWidth = 2; c.beginPath(); c.arc(e.x, e.y, e.r * (1 + e.warn * 2), 0, TAU); c.stroke(); continue;
+      }
+      if (e.type === "charger" && e.mode === 1) {
+        c.strokeStyle = color; c.lineWidth = 2; c.beginPath(); c.moveTo(e.x,e.y); c.lineTo(e.x + e.ax * 160 * U, e.y + e.ay * 160 * U); c.stroke();
+      }
+      this.glow(color, e.x, e.y, e.r * 4);
+      this.shape(e.x, e.y, e.r * 1.1, e.type === "drifter" ? 4 : e.type === "hunter" ? 3 : 8,
+        e.type === "hunter" ? Math.atan2(e.vy,e.vx) : e.age * 2.5, color);
+      this.circle(e.x, e.y, e.r * .25, "#fff");
+    }
+    c.globalCompositeOperation = "lighter";
+    for (const p of this.particles.items) if (p.active) { c.globalAlpha = p.life / p.max; this.glow(p.color, p.x, p.y, p.r * 4); }
+    c.globalAlpha = 1; c.globalCompositeOperation = "source-over";
+
+    if (this.state === "playing" || this.state === "paused") {
+      const s = SKINS[Store.data.skin];
+      c.globalAlpha = this.invuln > .35 && Math.sin(this.invuln * 30) < 0 ? .35 : 1;
+      this.glow(s.color, P.x, P.y, 70 * U);
+      if (s.sides) this.shape(P.x, P.y, 18 * U, s.sides, Math.atan2(this.dirY, this.dirX), s.color, s.star, s.thin);
+      else this.circle(P.x, P.y, 12 * U, s.color);
+      this.circle(P.x, P.y, 5 * U, "#fff");
+      c.globalAlpha = 1;
+      if (this.shield) { c.strokeStyle = "#4da6ff"; c.lineWidth = 3; c.beginPath(); c.arc(P.x, P.y, 25 * U, 0, TAU); c.stroke(); }
+    }
+    c.font = `800 ${16*U}px system-ui`;
+    for (const t of this.texts.items) if (t.active) { c.globalAlpha = Math.min(1, t.life * 2); c.fillStyle = t.color; c.fillText(t.text, clamp(t.x, 50, W - 50), t.y); }
+    c.globalAlpha = 1; c.restore();
+    if (this.flash) { c.fillStyle = `rgba(255,120,220,${this.flash * .5})`; c.fillRect(0,0,W,H); }
+  }
+
+  loop(now) {
+    const dt = clamp((now - this.last) / 1000, 0, 1/30);
+    this.last = now;
+    if (this.state === "playing") { this.update(dt); this.hud(); }
+    if (this.state !== "paused" && this.state !== "ad") this.effects(dt);
+    this.draw();
+    requestAnimationFrame(this.loop);
+  }
+}
+new Game();
+</script>
+</body>
+</html>
