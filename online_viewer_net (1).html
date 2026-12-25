@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html><head>
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<style>
+body{margin:0;background:#05001a;color:#fff;text-align:center;font-family:Arial}
+canvas{background:#1a0050;display:block;margin:10px auto;border:2px solid #0ff;border-radius:12px;touch-action:none}
+button{background:linear-gradient(90deg,#ff00cc,#00ccff);color:#fff;border:0;padding:16px 26px;border-radius:30px;font-size:17px;font-weight:bold;margin:6px}
+#shop{display:none}
+.skin{background:rgba(0,0,0,.45);margin:10px;padding:14px;border-radius:16px;display:flex;justify-content:space-between;align-items:center}
+.preview{width:50px;height:50px;border-radius:50%;border:2px solid #fff}
+#pop{position:fixed;inset:0;background:rgba(0,0,0,.9);display:none;align-items:center;justify-content:center;z-index:99}
+.box{background:#150040;padding:24px;border-radius:20px;width:90%;max-width:330px}
+#toast{position:fixed;top:15px;left:50%;transform:translateX(-50%);background:#ffcc00;color:#000;font-weight:bold;padding:12px 18px;border-radius:30px;display:none;z-index:100;width:85%;max-width:340px;pointer-events:none}
+</style></head><body>
+
+<div id="toast"></div>
+<h3>Coins: <span id="coinText">0</span> &nbsp; LEVEL <span id="levelText">1</span> &nbsp; <span id="magnetText"></span></h3>
+<div id="msg" style="color:#0ff;font-weight:bold">Code chal gaya, PLAY dabao</div>
+
+<div id="gameBox">
+<canvas id="myCanvas" width="340" height="380"></canvas>
+<button id="playBtn" type="button">PLAY</button>
+<button id="skinBtn" type="button">SKIN</button>
+</div>
+
+<div id="shop"><h2>Skin Shop</h2><p>Tumhare Coins: <b id="shopCoins"></b></p><div id="skinList"></div>
+<button id="backBtn" type="button">Wapas</button></div>
+
+<div id="pop"><div class="box"><h2 id="popTitle"></h2><p id="popText"></p>
+<button id="btn1" type="button"></button><br><button id="btn2" type="button" style="background:#333"></button></div></div>
+
+<script>
+window.onerror=function(m){
+ var el=document.getElementById("msg");
+ if(el){el.style.color="red";el.innerText="Error: "+m;}
+};
+var canvas=document.getElementById("myCanvas");
+var ctx=canvas.getContext("2d");
+var ball={x:170,y:310,r:20};
+var coinsArr=[],enemies=[],magnets=[],score=0,level=1,playing=false;
+var magnetFrames=0,magnetWait=300,REVIVE_COST=50;
+var totalCoins=0,owned=[0],selected=0,notified=[];
+try{
+ totalCoins=parseInt(localStorage.getItem("myNeonCoins2")||"0")||0;
+ owned=JSON.parse(localStorage.getItem("myOwnedSkins2")||"[0]");
+ selected=parseInt(localStorage.getItem("mySelectedSkin2")||"0")||0;
+ notified=JSON.parse(localStorage.getItem("myNotified2")||"[]");
+ if(!owned || !owned.length)owned=[0];
+ if(selected<0||selected>5)selected=0;
+}catch(e){totalCoins=0;owned=[0];selected=0;notified=[];}
+
+var SKINS=[
+{name:"Neon Blue",price:0,color:"#00ffff",body:"linear-gradient(180deg,#05001a,#001a4d)",game:"linear-gradient(180deg,#1a0050,#003366)"},
+{name:"Green Toxic",price:500,color:"#00ff44",body:"linear-gradient(180deg,#002200,#005500)",game:"linear-gradient(180deg,#003300,#00aa44)"},
+{name:"Purple Galaxy",price:1000,color:"#ff66ff",body:"linear-gradient(180deg,#220044,#660099)",game:"linear-gradient(180deg,#330066,#aa00ff)"},
+{name:"Red Fire",price:1800,color:"#ffcc00",body:"linear-gradient(180deg,#330000,#990000)",game:"linear-gradient(180deg,#660000,#ff4400)"},
+{name:"Golden King",price:3000,color:"#ffffff",body:"linear-gradient(180deg,#332200,#aa7700)",game:"linear-gradient(180deg,#664400,#ffcc00)"},
+{name:"Rainbow",price:5000,color:"rainbow",body:"linear-gradient(180deg,#ff0055,#ffcc00,#00cc66,#0066ff)",game:"linear-gradient(180deg,#ff66aa,#ffdd55,#66ff99,#5599ff)"}
+];
+function msg(t){document.getElementById("msg").innerText=t;}
+function toast(t){
+ var el=document.getElementById("toast");el.innerText=t;el.style.display="block";
+ setTimeout(function(){el.style.display="none";},3500);
+}
+function applySkin(){
+ document.body.style.background=SKINS[selected].body;
+ canvas.style.background=SKINS[selected].game;
+}
+function updateText(){
+ document.getElementById("coinText").innerText=score+" / Total "+totalCoins;
+ document.getElementById("levelText").innerText=level;
+ document.getElementById("shopCoins").innerText=totalCoins+score;
+ document.getElementById("magnetText").innerText=magnetFrames>0?"Magnet "+Math.ceil(magnetFrames/60)+"s":"";
+}
+function saveAll(){
+ try{
+  localStorage.setItem("myNeonCoins2",totalCoins);
+  localStorage.setItem("myOwnedSkins2",JSON.stringify(owned));
+  localStorage.setItem("mySelectedSkin2",selected);
+  localStorage.setItem("myNotified2",JSON.stringify(notified));
+ }catch(e){}
+ updateText();
+}
+function payCoins(amount){
+ if(totalCoins+score<amount)return false;
+ if(score>=amount)score-=amount;
+ else{amount-=score;score=0;totalCoins-=amount;}
+ saveAll();return true;
+}
+function checkSkin(){
+ var have=totalCoins+score;
+ for(var i=0;i<SKINS.length;i++){
+  var s=SKINS[i];
+  if(s.price>0&&have>=s.price&&owned.indexOf(i)==-1&&notified.indexOf(i)==-1){
+   notified.push(i);saveAll();
+   toast(s.price+" coins ho gaye! "+s.name+" khol sakte ho!");
+   break;
+  }
+ }
+}
+function spawn(){
+ var coinCount=5+Math.min(level,3);
+ for(var i=0;i<coinCount;i++)coinsArr.push({x:30+Math.random()*280,y:-Math.random()*350,r:12});
+ var enemyCount=level<3?1:(level<6?2:3);
+ var need=enemyCount-enemies.length;
+ for(var j=0;j<need;j++)enemies.push({x:30+Math.random()*280,y:-80-Math.random()*250,r:20});
+}
+function startGame(){
+ msg("Game chal gaya! Finger ghumao");
+ ball={x:170,y:310,r:20};coinsArr=[];enemies=[];magnets=[];
+ score=0;level=1;magnetFrames=0;magnetWait=300;playing=true;spawn();updateText();
+}
+function openShop(){
+ document.getElementById("gameBox").style.display="none";
+ document.getElementById("shop").style.display="block";
+ renderShop();
+}
+function closeShop(){
+ document.getElementById("shop").style.display="none";
+ document.getElementById("gameBox").style.display="block";
+}
+function tap(id,fn){
+ var el=document.getElementById(id);
+ el.onclick=fn;
+ el.addEventListener("touchend",function(e){e.preventDefault();fn();});
+}
+tap("playBtn",startGame);
+tap("skinBtn",openShop);
+tap("backBtn",closeShop);
+
+function moveBall(e){
+ var r=canvas.getBoundingClientRect();
+ var t=e.touches?e.touches[0]:e;
+ ball.x=t.clientX-r.left;ball.y=t.clientY-r.top;
+}
+canvas.addEventListener("touchmove",function(e){e.preventDefault();moveBall(e);},{passive:false});
+canvas.addEventListener("touchstart",function(e){e.preventDefault();moveBall(e);},{passive:false});
+canvas.addEventListener("mousemove",moveBall);
+
+function renderShop(){
+ updateText();var h="";var have=totalCoins+score;
+ for(var i=0;i<SKINS.length;i++){
+  var s=SKINS[i];
+  var status=selected==i?"LAGA HAI":owned.indexOf(i)!=-1?"LAGAO":have>=s.price?"KHOL SAKTE HO":"LOCK "+s.price;
+  h+='<div class="skin"><div class="preview" style="background:'+s.game+'"></div><div><b>'+s.name+'</b><br>'+(s.price?s.price+" Coins":"FREE")+'</div><button type="button" data-skin="'+i+'">'+status+'</button></div>';
+ }
+ document.getElementById("skinList").innerHTML=h;
+ var btns=document.querySelectorAll("[data-skin]");
+ for(var k=0;k<btns.length;k++){
+  (function(b){
+   b.onclick=function(){buySkin(parseInt(b.getAttribute("data-skin")));};
+  })(btns[k]);
+ }
+}
+function buySkin(i){
+ var s=SKINS[i];
+ if(owned.indexOf(i)!=-1){selected=i;saveAll();applySkin();renderShop();toast(s.name+" lag gayi!");return;}
+ if(payCoins(s.price)){
+  owned.push(i);selected=i;saveAll();applySkin();renderShop();toast(s.name+" khul gayi!");
+ }else toast("Coins kam hai, chahiye "+s.price+", paas hai "+(totalCoins+score));
+}
+function gameOver(){
+ var pop=document.getElementById("pop");pop.style.display="flex";
+ document.getElementById("popTitle").innerText="Dushman ne maar diya!";
+ document.getElementById("popText").innerText="Is game me: "+score+" coins, Total: "+(totalCoins+score);
+ var b1=document.getElementById("btn1"),b2=document.getElementById("btn2");
+ b1.innerText="REVIVE - "+REVIVE_COST+" Coins";
+ b2.innerText="Game Khatm";b2.style.display="block";
+ b1.onclick=function(){
+  if(payCoins(REVIVE_COST)){
+   pop.style.display="none";enemies=[];spawn();playing=true;toast("Revive ho gaya");
+  }else toast("Revive ke liye "+REVIVE_COST+" coins chahiye");
+ };
+ b2.onclick=function(){
+  pop.style.display="none";totalCoins+=score;score=0;saveAll();checkSkin();msg("PLAY dabao");
+ };
+}
+function loop(){
+ ctx.clearRect(0,0,340,380);
+ if(playing){
+  if(magnetFrames>0){magnetFrames--;updateText();
+   if(magnetFrames==0){magnetWait=900+Math.random()*300;msg("Magnet khatm");}
+  }else if(magnets.length==0){
+   magnetWait--;
+   if(magnetWait<=0)magnets.push({x:50+Math.random()*240,y:-50,r:18});
+  }
+  coinsArr.forEach(function(c){
+   c.y+=3+level*0.5;
+   if(magnetFrames>0){
+    var dx=ball.x-c.x,dy=ball.y-c.y,d=Math.hypot(dx,dy);
+    if(d<190&&d>1){c.x+=dx/d*7;c.y+=dy/d*7;}
+   }
+  });
+  magnets.forEach(function(m){m.y+=3;});
+  enemies.forEach(function(e){e.y+=2+level*0.5;e.x+=ball.x>e.x?0.6:-0.6;});
+  enemies.forEach(function(e){if(e.y>420){e.y=-50;e.x=30+Math.random()*280;}});
+  magnets=magnets.filter(function(m){
+   if(Math.hypot(m.x-ball.x,m.y-ball.y)<42){magnetFrames=600;msg("Magnet ON!");updateText();return false;}
+   if(m.y>=420){magnetWait=900;return false;}
+   return true;
+  });
+  coinsArr=coinsArr.filter(function(c){
+   if(Math.hypot(c.x-ball.x,c.y-ball.y)<34){score+=1;updateText();checkSkin();return false;}
+   return c.y<420;
+  });
+  for(var i=0;i<enemies.length;i++){
+   if(Math.hypot(enemies[i].x-ball.x,enemies[i].y-ball.y)<36){playing=false;gameOver();break;}
+  }
+  if(playing&&coinsArr.length==0){level++;updateText();spawn();}
+ }
+ if(magnetFrames>0){
+  ctx.strokeStyle="rgba(255,255,255,.8)";ctx.lineWidth=3;
+  ctx.beginPath();ctx.arc(ball.x,ball.y,90,0,Math.PI*2);ctx.stroke();
+ }
+ var s=SKINS[selected];
+ ctx.shadowBlur=30;ctx.shadowColor=s.color=="rainbow"?"#fff":s.color;
+ if(s.color=="rainbow"){
+  var g=ctx.createLinearGradient(ball.x-20,ball.y-20,ball.x+20,ball.y+20);
+  g.addColorStop(0,"red");g.addColorStop(.5,"yellow");g.addColorStop(1,"blue");ctx.fillStyle=g;
+ }else ctx.fillStyle=s.color;
+ ctx.beginPath();ctx.arc(ball.x,ball.y,ball.r,0,Math.PI*2);ctx.fill();
+ ctx.shadowBlur=0;ctx.fillStyle="#fff";
+ ctx.beginPath();ctx.arc(ball.x-6,ball.y-6,6,0,Math.PI*2);ctx.fill();
+ coinsArr.forEach(function(c){
+  ctx.fillStyle="gold";ctx.strokeStyle="#fff";
+  ctx.beginPath();ctx.arc(c.x,c.y,c.r,0,Math.PI*2);ctx.fill();ctx.stroke();
+  ctx.fillStyle="#000";ctx.font="bold 11px Arial";ctx.fillText("1",c.x-3,c.y+4);
+ });
+ magnets.forEach(function(m){ctx.font="38px Arial";ctx.fillText("🧲",m.x-19,m.y+14);});
+ enemies.forEach(function(e){
+  ctx.fillStyle="red";ctx.beginPath();ctx.arc(e.x,e.y,e.r,0,Math.PI*2);ctx.fill();
+  ctx.font="20px Arial";ctx.fillText("👹",e.x-10,e.y+7);
+ });
+ requestAnimationFrame(loop);
+}
+applySkin();updateText();loop();
+</script></body></html>
